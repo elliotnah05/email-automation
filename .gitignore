@@ -1,0 +1,21 @@
+# Secrets: never commit these.
+# Untitled-1.txt holds the Anthropic API key.
+Untitled-1.txt
+*.key
+*.pem
+.env
+.env.*
+secrets.txt
+
+# clasp: contains the private script id + a local machine path.
+# A sanitized .clasp.json.example is committed instead.
+.clasp.json
+.clasprc.json
+
+# Node / tooling
+node_modules/
+npm-debug.log
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db

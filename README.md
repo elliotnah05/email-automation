@@ -1,0 +1,83 @@
+# Brand Inquiry Autopilot
+
+Gmail automation for a content creator, built on Google Apps Script + the Claude API.
+
+**What it does**
+
+1. **Every 10 minutes** it scans her inbox for new emails, uses Claude to spot genuine
+   brand / PR / marketing inquiries, and prepares a warm acknowledgment reply
+   ("Thanks for reaching out, I'll get back to you soon"). If the brand asked about
+   rates, the rate card PDF is attached.
+2. **Draft mode by default** — every reply lands as a ready-to-send draft in the thread;
+   she just opens it and hits send. Rate-card replies are *always* drafts so she keeps
+   control of pricing conversations. Once she trusts it, flip `AUTO_SEND` to `true`
+   and plain acknowledgments go out automatically (rate cards stay drafts).
+3. **Every day at ~6pm** it sends her a Telegram digest: who reached out, what they
+   want, budgets, deadlines, and how many drafts are waiting for her approval.
+4. Every inquiry is also logged to a Google Sheet — a free running CRM of brand
+   contacts and budgets.
+
+Gmail labels show exactly what the bot did: `AI/Brand-Inquiry`, `AI/Rate-Card-Requested`,
+`AI/Needs-Attention` (high-priority or errored), `AI/Processed` (internal bookkeeping —
+prevents double replies).
+
+**Safety rails built in:** it never replies twice to the same thread, never replies to a
+thread she has already answered herself, and only looks at mail from the last 2 days.
+
+---
+
+## Setup (~15 minutes, done in HER Google account)
+
+### 1. Create the Apps Script project
+
+1. While signed in as her, go to [script.google.com](https://script.google.com) → **New project**.
+2. Name it (e.g. "Brand Inquiry Autopilot").
+3. Copy each `.gs` file from this folder into the editor (File → add script file, match the names).
+4. Click the gear (Project Settings) → check **"Show appsscript.json manifest file"**,
+   then replace its contents with the `appsscript.json` from this folder.
+   Set `timeZone` to her actual timezone if it isn't `Asia/Singapore`.
+
+### 2. Script Properties (Project Settings → Script Properties)
+
+| Property | Required | Value |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | ✅ | API key from [console.anthropic.com](https://console.anthropic.com) |
+| `TELEGRAM_BOT_TOKEN` | ✅ | See Telegram steps below |
+| `TELEGRAM_CHAT_ID` | ✅ | See Telegram steps below |
+| `RATE_CARD_FILE_ID` | recommended | Drive file id of her rate card PDF — the long id in the file's share URL |
+| `CREATOR_NAME` | recommended | Name to sign replies with, e.g. `Aisha` |
+| `AUTO_SEND` | optional | Leave unset (draft mode). Set `true` later to auto-send acknowledgments |
+| `CLAUDE_MODEL` | optional | Defaults to `claude-opus-4-8`. Set `claude-haiku-4-5` for the cheapest option |
+
+### 3. Telegram bot (5 minutes)
+
+1. In Telegram, message **@BotFather** → `/newbot` → follow prompts → copy the token
+   into `TELEGRAM_BOT_TOKEN`.
+2. From her Telegram account, send the new bot any message (e.g. "hi").
+3. In the Apps Script editor, run the function `getTelegramChatId` and open the
+   execution log — copy the printed chat id into `TELEGRAM_CHAT_ID`.
+
+### 4. Install and test
+
+1. Run `setup()` once. Google will ask her to authorize Gmail/Drive/Sheets access —
+   accept. This creates the labels, the log sheet, and both timers.
+2. Run `testClaude()` — the log should show a parsed JSON analysis of a fake brand email.
+3. Send a test "brand inquiry" email to her inbox from another account, wait ~10 minutes
+   (or run `testProcessInbox()`), and check: labels applied, draft created, row in the sheet.
+4. Run `testDigest()` — the digest should arrive on Telegram.
+
+That's it. It runs by itself from here.
+
+---
+
+## Day-2 operations
+
+- **Going from drafts to auto-send:** after a week or two of correct classifications,
+  set Script Property `AUTO_SEND` = `true`. Acknowledgments send automatically;
+  anything involving the rate card still waits as a draft.
+- **Costs:** Claude API usage is a few cents per day at typical inquiry volume on the
+  default model; near-zero on Haiku. Apps Script, Gmail, Sheets, Telegram are free.
+- **If something misfires:** threads that error get `AI/Needs-Attention` and are retried
+  on the next run. Execution logs are under "Executions" in the Apps Script editor.
+- **Tuning the classifier:** the behavior lives in the prompts in `Claude.gs`
+  (`analyzeEmail_` for classification/replies, `composeDigest_` for the digest tone).
