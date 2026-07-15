@@ -81,3 +81,28 @@ That's it. It runs by itself from here.
   on the next run. Execution logs are under "Executions" in the Apps Script editor.
 - **Tuning the classifier:** the behavior lives in the prompts in `Claude.gs`
   (`analyzeEmail_` for classification/replies, `composeDigest_` for the digest tone).
+
+---
+
+## Source control & updating the bot
+
+There are **two separate places** this code lives, and they don't update each other:
+
+| Where | What it is | How to update it | Tool |
+|---|---|---|---|
+| **Google Apps Script** | The **live bot** running on Google's servers | `clasp push` | [clasp](https://github.com/google/clasp) |
+| **This GitHub repo** | A source-code **snapshot / backup** | `git push` | git |
+
+Pushing to GitHub does **not** touch the running bot, and running `clasp push` does **not**
+update GitHub. To change behavior for real, edit the `.gs` files, then run **both**:
+
+```bash
+clasp push          # deploy the change to the live bot
+git commit -am "..." && git push   # save the change to GitHub
+```
+
+**Secrets are never in this repo.** They live in Apps Script **Script Properties**
+(`ANTHROPIC_API_KEY`, Telegram token/chat id), and `.gitignore` keeps the key file and
+`.clasp.json` out of git. If you clone this repo onto a new machine, copy
+`.clasp.json.example` to `.clasp.json` and fill in your Apps Script project's script id
+(Project Settings → IDs) before running clasp.
