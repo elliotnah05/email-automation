@@ -11,7 +11,13 @@
  */
 function processInbox() {
   var cfg = getConfig_();
-  var ownerEmail = Session.getActiveUser().getEmail().toLowerCase();
+  // Her address comes from the OWNER_EMAIL Script Property, not from
+  // Session.getActiveUser()/getEffectiveUser(): the former returns "" under a
+  // trigger on consumer Gmail (which used to make every thread look like she
+  // had already replied - see handleThread_), and the latter throws unless the
+  // userinfo.email OAuth scope is granted. Reading a property is deterministic
+  // and needs no extra scope.
+  var ownerEmail = (cfg.ownerEmail || '').toLowerCase();
 
   var query = 'in:inbox newer_than:2d -label:' + LABELS.PROCESSED.replace('/', '-').toLowerCase();
   // Gmail search matches label names case-insensitively with '-' for '/'.
@@ -44,12 +50,17 @@ function handleThread_(cfg, ownerEmail, thread, labels) {
   var lastMsg = messages[messages.length - 1];
 
   // She's already in this conversation - never auto-reply over her.
-  var ownerHasReplied = messages.some(function (m) {
-    return m.getFrom().toLowerCase().indexOf(ownerEmail) !== -1;
-  });
-  if (ownerHasReplied || lastMsg.getFrom().toLowerCase().indexOf(ownerEmail) !== -1) {
-    thread.addLabel(labels.processed);
-    return;
+  // Only apply this check when we actually know her address: an empty
+  // ownerEmail matches every sender via indexOf(""), which would skip and
+  // "process" every thread without ever drafting a reply.
+  if (ownerEmail) {
+    var ownerHasReplied = messages.some(function (m) {
+      return m.getFrom().toLowerCase().indexOf(ownerEmail) !== -1;
+    });
+    if (ownerHasReplied || lastMsg.getFrom().toLowerCase().indexOf(ownerEmail) !== -1) {
+      thread.addLabel(labels.processed);
+      return;
+    }
   }
 
   var analysis = analyzeEmail_(cfg, lastMsg.getFrom(), lastMsg.getSubject(), lastMsg.getPlainBody());

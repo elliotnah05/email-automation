@@ -7,6 +7,10 @@ Untitled-1.txt
 .env.*
 secrets.txt
 
+# Real reply samples used to tune the prompt - contain the creator's name and
+# actual rate-card pricing; keep them out of the (public) repo.
+sample_email_*.txt
+
 # clasp: contains the private script id + a local machine path.
 # A sanitized .clasp.json.example is committed instead.
 .clasp.json

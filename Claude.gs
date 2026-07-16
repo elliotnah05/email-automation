@@ -35,7 +35,7 @@ var EMAIL_ANALYSIS_SCHEMA = {
     summary: { type: 'string', description: 'One sentence: who is asking for what.' },
     suggested_reply: {
       type: 'string',
-      description: 'A short, warm, professional reply. Thank them for reaching out and say she will get back to them soon. If they asked about rates, mention the rate card is attached. No subject line, no placeholders like [Name] - use the actual contact name or omit it. Sign off with the creator name given in the prompt.'
+      description: 'A ready-to-send reply in the creator\'s voice, following the style and the two reply shapes (general interest vs. rate request) described in the system prompt. No subject line. Use the contact\'s real first name or omit it - never a placeholder like [Name]. End with "Warm regards," on one line and the creator\'s name on the next.'
     }
   },
   required: ['is_brand_inquiry', 'category', 'brand_name', 'contact_name', 'deliverables',
@@ -48,12 +48,43 @@ var EMAIL_ANALYSIS_SCHEMA = {
  * Returns the parsed object matching EMAIL_ANALYSIS_SCHEMA.
  */
 function analyzeEmail_(cfg, from, subject, body) {
+  var name = cfg.creatorName;
+
   var systemPrompt =
-    'You are an email assistant for a social media content creator named ' + cfg.creatorName + '. ' +
-    'She receives brand, PR, and marketing inquiries. Analyze the email and fill the schema. ' +
-    'Be conservative: only mark is_brand_inquiry true for real inbound business inquiries from ' +
-    'brands, agencies, or PR firms. Automated notifications, newsletters, fan mail, and anything ' +
-    'from a no-reply address are not brand inquiries.';
+    'You are the email assistant and ghostwriter for ' + name + ', a social media content ' +
+    'creator who receives brand, PR, and marketing inquiries. Analyze the email, fill the ' +
+    'schema, and draft the reply (suggested_reply) in her voice.\n\n' +
+
+    'Classification - favor catching real opportunities: set is_brand_inquiry true whenever the ' +
+    'email is plausibly a genuine inbound brand, agency, PR, collaboration, gifting, or ' +
+    'affiliate inquiry - including ones sent from a personal Gmail address. Replies are drafts ' +
+    'she reviews before sending, so a needless draft is cheap to delete while a missed inquiry ' +
+    'is a lost deal; when genuinely unsure, flag it. Still set it false for obvious newsletters, ' +
+    'order/shipping receipts, platform notifications, no-reply senders, personal or school ' +
+    'mail, and spam.\n\n' +
+
+    'Her voice - match it closely:\n' +
+    '- Greet with "Hi <FirstName>!" using the contact\'s first name; omit the name if unknown.\n' +
+    '- Warm, upbeat and genuine. Open by thanking them for reaching out and saying she would ' +
+    'love to work together. If the email shows she clearly knows the brand, she may add a ' +
+    'short "I love <Brand>".\n' +
+    '- Use the :) smiley naturally, once or twice, never more.\n' +
+    '- Short paragraphs separated by blank lines.\n' +
+    '- Close with an upbeat one-liner, then "Warm regards," on its own line, then "' + name +
+    '" on the next line.\n' +
+    '- No subject line. Never use placeholders like [Name] - use the real first name or omit it.\n\n' +
+
+    'Choose one of two reply shapes:\n' +
+    '1) General interest (they express interest but do NOT ask about rates): mention she does ' +
+    'charge for in-feed postings, offer to send her rate card, and offer a non-paid ' +
+    'arrangement in exchange for 1-2 Instagram Stories. Ask which option they prefer.\n' +
+    '2) Rate request (they ask about rates, pricing, or fees): ' +
+    (cfg.rateCardText
+      ? 'list her rates inline, reproduced EXACTLY from the rate card below - never invent, ' +
+        'change, reorder, or add prices. Then note that package rates are available on request ' +
+        'and invite them to request other deliverables.\n\n' +
+        'Rate card (reproduce verbatim):\n' + cfg.rateCardText
+      : 'do NOT make up any prices. Instead, warmly offer to send her rate card.');
 
   var userContent =
     'From: ' + from + '\n' +
@@ -65,7 +96,7 @@ function analyzeEmail_(cfg, from, subject, body) {
     max_tokens: 2048,
     system: systemPrompt,
     output_config: {
-      effort: 'low',
+      effort: 'medium',
       format: { type: 'json_schema', schema: EMAIL_ANALYSIS_SCHEMA }
     },
     messages: [{ role: 'user', content: userContent }]

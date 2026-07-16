@@ -48,6 +48,30 @@ function testDigest() {
   console.log('Digest sent (or attempted - check the log above for errors).');
 }
 
+/**
+ * Maintenance: clear AI/Processed from recent inbox threads and re-scan them.
+ * Useful after a classifier/prompt change to re-evaluate mail that was already
+ * handled. Threads that already carry AI/Brand-Inquiry (and therefore already
+ * have a draft) are left untouched, so re-running never creates a duplicate
+ * draft. Existing drafts are never deleted.
+ */
+function reprocessRecent() {
+  var processed = GmailApp.getUserLabelByName(LABELS.PROCESSED);
+  if (processed) {
+    var query = 'in:inbox newer_than:2d label:' +
+        LABELS.PROCESSED.replace('/', '-').toLowerCase() +
+        ' -label:' + LABELS.BRAND_INQUIRY.replace('/', '-').toLowerCase();
+    var threads = GmailApp.search(query, 0, 100);
+    threads.forEach(function (t) { t.removeLabel(processed); });
+    console.log('Cleared ' + LABELS.PROCESSED + ' from ' + threads.length + ' thread(s).');
+  } else {
+    console.log('No ' + LABELS.PROCESSED + ' label exists yet.');
+  }
+  console.log('Re-scanning inbox...');
+  processInbox();
+  console.log('Done. Check Drafts, the AI/* labels, and the log sheet.');
+}
+
 /** Quick connectivity check for the Claude API key and model. */
 function testClaude() {
   var cfg = getConfig_();

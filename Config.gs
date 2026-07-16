@@ -8,8 +8,18 @@
  *   TELEGRAM_CHAT_ID     - her personal chat id with the bot
  *
  * Optional properties:
- *   RATE_CARD_FILE_ID    - Google Drive file id of the rate card PDF
- *   CREATOR_NAME         - name used to sign replies (default: "me")
+ *   OWNER_EMAIL          - her Gmail address (e.g. you@gmail.com). Used to
+ *                          skip threads she has already replied to. If unset,
+ *                          that skip check is disabled (drafts may appear on
+ *                          threads she is already handling).
+ *   RATE_CARD_FILE_ID    - Google Drive file id of the rate card PDF (attached
+ *                          on rate requests when set)
+ *   RATE_CARD_TEXT       - her rates as plain text (one deliverable + price per
+ *                          line). When set, rate-request replies list these
+ *                          verbatim inline; when unset, the reply offers to
+ *                          send the rate card instead of inventing prices.
+ *   CREATOR_NAME         - name used to sign replies (default: "me"); set to
+ *                          the creator's first name
  *   AUTO_SEND            - "true" to send acknowledgments automatically.
  *                          Anything else = draft mode (she reviews & hits send).
  *   CLAUDE_MODEL         - override the model (default: claude-opus-4-8;
@@ -42,6 +52,8 @@ function getConfig_() {
     telegramToken: getProp_('TELEGRAM_BOT_TOKEN'),
     telegramChatId: getProp_('TELEGRAM_CHAT_ID'),
     rateCardFileId: getProp_('RATE_CARD_FILE_ID'),
+    rateCardText: getProp_('RATE_CARD_TEXT'),
+    ownerEmail: getProp_('OWNER_EMAIL'),
     creatorName: getProp_('CREATOR_NAME', 'me'),
     autoSend: getProp_('AUTO_SEND', 'false') === 'true'
   };
