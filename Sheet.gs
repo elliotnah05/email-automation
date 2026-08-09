@@ -3,10 +3,12 @@
  * The sheet doubles as her lightweight brand CRM; the digest reads from it.
  */
 
+// New columns go on the END, never in the middle: rows logged before the column
+// existed keep their alignment and simply have the last cell blank.
 var SHEET_HEADERS = [
   'Timestamp', 'Brand', 'Contact', 'From', 'Category', 'Deliverables',
   'Budget', 'Deadline', 'Priority', 'Rate card asked', 'Reply status',
-  'Summary', 'Gmail link'
+  'Summary', 'Gmail link', 'Reply shape'
 ];
 
 function getLogSheet_() {
@@ -25,6 +27,10 @@ function getLogSheet_() {
   if (sheet.getLastRow() === 0) {
     sheet.appendRow(SHEET_HEADERS);
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < SHEET_HEADERS.length) {
+    // Sheet created before a column was added - relabel the header row so old
+    // logs keep working instead of silently drifting out of alignment.
+    sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setValues([SHEET_HEADERS]);
   }
   return sheet;
 }
@@ -44,7 +50,8 @@ function logInquiry_(thread, analysis, replyStatus) {
     analysis.wants_rate_card ? 'yes' : 'no',
     replyStatus,
     analysis.summary,
-    'https://mail.google.com/mail/u/0/#inbox/' + thread.getId()
+    'https://mail.google.com/mail/u/0/#inbox/' + thread.getId(),
+    analysis.reply_shape
   ]);
 }
 
@@ -72,7 +79,8 @@ function getTodaysInquiries_() {
         priority: row[8],
         rate_card_asked: row[9],
         reply_status: row[10],
-        summary: row[11]
+        summary: row[11],
+        reply_shape: row[13]
       };
     });
 }

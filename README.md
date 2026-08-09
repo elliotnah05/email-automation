@@ -5,9 +5,11 @@ Gmail automation for a content creator, built on Google Apps Script + the Claude
 **What it does**
 
 1. **Every 10 minutes** it scans her inbox for new emails, uses Claude to spot genuine
-   brand / PR / marketing inquiries, and prepares a warm acknowledgment reply
-   ("Thanks for reaching out, I'll get back to you soon"). If the brand asked about
-   rates, the rate card PDF is attached.
+   brand / PR / marketing inquiries, and drafts a reply in her voice. It picks one of
+   four shapes: a **decline** when the collab is unpaid *and* wants in-feed posts; her
+   **rates** when they ask about pricing (rate card PDF attached); the standard
+   **charge-for-feed / gifted-for-Stories** options when they are just interested; or a
+   short **acknowledgement** for event invites and everything else.
 2. **Draft mode by default** — every reply lands as a ready-to-send draft in the thread;
    she just opens it and hits send. Rate-card replies are *always* drafts so she keeps
    control of pricing conversations. Once she trusts it, flip `AUTO_SEND` to `true`
@@ -21,8 +23,13 @@ Gmail labels show exactly what the bot did: `AI/Brand-Inquiry`, `AI/Rate-Card-Re
 `AI/Needs-Attention` (high-priority or errored), `AI/Processed` (internal bookkeeping —
 prevents double replies).
 
-**Safety rails built in:** it never replies twice to the same thread, never replies to a
-thread she has already answered herself, and only looks at mail from the last 2 days.
+**Safety rails built in:** it never drafts twice for the same message, never drafts when
+she sent the last message on a thread, and only looks at mail from the last 2 days.
+
+Brand threads stay watched after the first draft: when a brand writes back on a thread she
+has already answered, that reply gets its own draft, written with the earlier messages as
+context. Exactly one draft per inbound message — if she edits or deletes a draft, the next
+poll leaves it alone.
 
 ---
 

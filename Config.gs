@@ -24,6 +24,13 @@
  *                          Anything else = draft mode (she reviews & hits send).
  *   CLAUDE_MODEL         - override the model (default: claude-opus-4-8;
  *                          set to claude-haiku-4-5 for the cheapest option)
+ *
+ * Written by the script itself, not by hand:
+ *   LOG_SPREADSHEET_ID   - the log sheet, created on first run
+ *   THREAD_STATE         - JSON record of how many messages deep each brand
+ *                          thread was drafted for, so follow-ups get exactly
+ *                          one draft each. Safe to delete; deleting it just
+ *                          lets recent threads be drafted again.
  */
 
 var LABELS = {
