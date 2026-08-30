@@ -8,10 +8,13 @@
  *   TELEGRAM_CHAT_ID     - her personal chat id with the bot
  *
  * Optional properties:
- *   OWNER_EMAIL          - her Gmail address (e.g. you@gmail.com). Used to
- *                          skip threads she has already replied to. If unset,
- *                          that skip check is disabled (drafts may appear on
- *                          threads she is already handling).
+ *   OWNER_EMAIL          - her Gmail address (e.g. you@gmail.com). Used to skip
+ *                          threads where she sent the last message, and to tell
+ *                          a first contact from a follow-up. Worth setting: with
+ *                          it unset, drafts may appear on threads she is already
+ *                          handling, and every thread is treated as a first
+ *                          contact, so the unpaid-Stories and no-reply shapes
+ *                          never fire on follow-ups.
  *   RATE_CARD_FILE_ID    - Google Drive file id of the rate card PDF (attached
  *                          on rate requests when set)
  *   RATE_CARD_TEXT       - her rates as plain text (one deliverable + price per
@@ -20,9 +23,10 @@
  *                          send the rate card instead of inventing prices.
  *   CREATOR_NAME         - name used to sign replies (default: "me"); set to
  *                          the creator's first name
- *   AUTO_SEND            - "true" to send acknowledgments automatically.
- *                          Anything else = draft mode (she reviews & hits send).
- *   CLAUDE_MODEL         - override the model (default: claude-opus-4-8;
+ *   AUTO_SEND            - read into the config but intentionally NOT acted on:
+ *                          prepareReply_ only ever creates drafts. Kept so the
+ *                          switch exists if auto-send is ever wired up.
+ *   CLAUDE_MODEL         - override the model (default: claude-sonnet-5;
  *                          set to claude-haiku-4-5 for the cheapest option)
  *
  * Written by the script itself, not by hand:
@@ -55,7 +59,7 @@ function getConfig_() {
   if (!apiKey) throw new Error('Missing Script Property: ANTHROPIC_API_KEY');
   return {
     apiKey: apiKey,
-    model: getProp_('CLAUDE_MODEL', 'claude-opus-4-8'),
+    model: getProp_('CLAUDE_MODEL', 'claude-sonnet-5'),
     telegramToken: getProp_('TELEGRAM_BOT_TOKEN'),
     telegramChatId: getProp_('TELEGRAM_CHAT_ID'),
     rateCardFileId: getProp_('RATE_CARD_FILE_ID'),

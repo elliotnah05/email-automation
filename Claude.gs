@@ -35,28 +35,36 @@ var EMAIL_ANALYSIS_SCHEMA = {
     summary: { type: 'string', description: 'One sentence: who is asking for what.' },
     reply_shape: {
       type: 'string',
-      enum: ['decline_unpaid_infeed', 'rate_request', 'general_interest', 'acknowledgement', 'none'],
-      description: 'Which of the reply shapes in the system prompt suggested_reply follows. Decide this before writing the reply. Use "none" only when is_brand_inquiry is false.'
+      enum: ['first_contact', 'rate_request', 'unpaid_stories_only', 'acknowledgement',
+             'no_reply', 'none'],
+      description: 'Which reply shape from the system prompt suggested_reply follows. Decide this before writing the reply. Use "no_reply" when the brand has ended the conversation and nothing should be sent; "none" only when is_brand_inquiry is false.'
+    },
+    client_closed_door: {
+      type: 'boolean',
+      description: 'True only when the brand latest message withdraws, passes, or otherwise ends the conversation so that no reply is warranted. Always false on a first contact.'
     },
     suggested_reply: {
       type: 'string',
-      description: 'A ready-to-send reply in the creator\'s voice, following the style rules and the chosen reply_shape. No subject line. Use the contact\'s real first name or omit it - never a placeholder like [Name]. End with "Warm regards," on one line and the creator\'s name on the next.'
+      description: 'A ready-to-send reply in the creator\'s voice, following the style rules and the chosen reply_shape. No subject line. Use the contact\'s real first name or omit it - never a placeholder like [Name]. End with "Warm regards," on one line and the creator\'s name on the next. Empty string when reply_shape is "no_reply" or "none".'
     }
   },
   required: ['is_brand_inquiry', 'category', 'brand_name', 'contact_name', 'deliverables',
              'budget', 'deadline', 'priority', 'wants_rate_card', 'summary', 'reply_shape',
-             'suggested_reply'],
+             'client_closed_door', 'suggested_reply'],
   additionalProperties: false
 };
 
 /**
  * Classify one email and extract structured data + a suggested reply.
- * `history` is the earlier traffic on the thread (empty for first contact); it
- * matters for follow-ups, where the decline case usually only becomes visible
- * once you can see the options she already sent.
+ * `history` is the earlier traffic on the thread (empty for first contact).
+ * `isFollowUp` says whether she has already replied here; the caller decides it
+ * from the thread rather than letting the model infer it, because the two cases
+ * have different rules. On a first contact the model may never turn work down -
+ * that call is hers. On a follow-up it may end the thread with no draft at all
+ * when the brand has walked away.
  * Returns the parsed object matching EMAIL_ANALYSIS_SCHEMA.
  */
-function analyzeEmail_(cfg, from, subject, body, history) {
+function analyzeEmail_(cfg, from, subject, body, history, isFollowUp) {
   var name = cfg.creatorName;
 
   var systemPrompt =
@@ -103,47 +111,91 @@ function analyzeEmail_(cfg, from, subject, body, history) {
     '- End with "Warm regards," on its own line, then "' + name + '" on the next line.\n' +
     '- No subject line. Never use placeholders like [Name] - use the real first name or omit it.\n\n' +
 
-    'Pick exactly one reply_shape, then write suggested_reply to match it. Test them in this ' +
-    'order and take the first that fits:\n\n' +
+    'This email is ' + (isFollowUp
+      ? 'a FOLLOW-UP: ' + name + ' has already replied on this thread and the brand has ' +
+        'written back.'
+      : 'a FIRST CONTACT: ' + name + ' has not replied on this thread yet.') + '\n\n' +
 
-    '1) "decline_unpaid_infeed" - they state or clearly imply there is no payment (unpaid, ' +
-    'experience-based exchange, gifted-only, barter, product-for-post) AND they want in-feed ' +
-    'deliverables: a TikTok post, an Instagram in-feed post, reel, or collab post. Applies ' +
-    'whether this is their first email or a reply after she has already shared her options. ' +
-    'Decline warmly and briefly - no counter-offer, no mention of rates, no rate card. Follow ' +
-    'this template closely:\n' +
-    '     "Thank you for your response, I completely understand. Hopefully we can work together ' +
-    'next time when our interests better align. Feel free to reach out again anytime!"\n' +
-    '   Open with "Thank you so much for reaching out" instead when it is their first email. ' +
-    'Note: an unpaid offer asking only for 1-2 Instagram Stories is NOT a decline - use shape 3.\n\n' +
+    'Pick exactly one reply_shape, then write suggested_reply to match it. Take the first ' +
+    'shape that fits.\n\n' +
 
-    '2) "rate_request" - they ask about rates, pricing, or fees: ' +
+    'ON A FIRST CONTACT you may only use "first_contact" or "acknowledgement". Never turn ' +
+    'an opportunity down on the opening email: whether a collaboration is worth taking is ' +
+    'her call, not yours, and she makes it when she reads the draft. "unpaid_stories_only" ' +
+    'and "no_reply" are FORBIDDEN on a first contact - including when the brand says up ' +
+    'front that the collaboration is unpaid, gifted-only, barter, or experience-based. Put ' +
+    'her rates and her alternative in front of them and let them answer.\n\n' +
+
+    '1) "first_contact" - the opening message of any genuine brand, agency, PR, ' +
+    'collaboration, gifting, or affiliate inquiry. Give them all four of these, in order:\n' +
+    '   - the greeting, then one warm line: "Thank you so much for reaching out - I\'d love ' +
+    'to work together :)"\n' +
+    '   - her rates: ' + (cfg.rateCardText
+      ? 'lead with "As I do charge for in-feed postings, here are my rates:", then ' +
+        'reproduce the rate card at the end of this prompt EXACTLY, then note that ' +
+        'package rates are available on request.\n'
+      : 'say "As I do charge for in-feed postings, I\'d love to send over my rate card." ' +
+        'Do NOT invent, guess, or imply any prices.\n') +
+    '   - the alternative, as its own paragraph: "Alternatively, I\'m also open to a gifted ' +
+    'collaboration - 1-2 Instagram Stories in exchange for product or account credit."\n' +
+    '   - a closing line asking them to pick: "Let me know which option works best for ' +
+    'you!"\n' +
+    '   Both options appear in every first_contact reply - whether or not they asked about ' +
+    'rates, and whether or not they have already called the collaboration unpaid.\n\n' +
+
+    'ON A FOLLOW-UP, first read their latest message and decide whether the conversation is ' +
+    'still alive.\n\n' +
+
+    '2) "no_reply" - they have closed the door. They pass, withdraw, say the budget does ' +
+    'not work, say they are going another direction, say they will keep her in mind for next ' +
+    'time, or otherwise end the conversation without asking anything of her. A bare ' +
+    'acknowledgement that needs nothing back ("noted, thanks!") counts too. Set ' +
+    'client_closed_door true, leave suggested_reply as an empty string, and stop - no draft ' +
+    'is written and the thread ends here. Do not write a courtesy sign-off; she does not ' +
+    'need the last word on a dead thread.\n' +
+    '   Do NOT use this shape while they are still engaging. A counter-offer, a question, a ' +
+    'negotiation, a request for more detail, or a yes are all live conversations.\n\n' +
+
+    '3) "unpaid_stories_only" - they want video or in-feed deliverables (a TikTok post, an ' +
+    'Instagram reel, an in-feed video, or a collab post) with no payment - unpaid, ' +
+    'gifted-only, barter, or experience-based. Do NOT decline and do NOT close the door: she ' +
+    'still wants this collaboration, just not on those deliverables. Name plainly what she ' +
+    'cannot do unpaid, then offer what she can - an Instagram Story - and let them answer. ' +
+    'No rates and no rate card here; the conversation has moved off paid work. Two short ' +
+    'paragraphs. Model:\n' +
+    '     "Thank you for getting back to me! Unfortunately I\'m not able to do TikTok or ' +
+    'Instagram videos and reels on an unpaid basis.\n\n     I would be happy to do an ' +
+    'Instagram Story in exchange for product or account credit though, if that works on your ' +
+    'end :)"\n' +
+    '   If they are already asking only for Instagram Stories there is nothing to push back ' +
+    'on - that is the arrangement she offers, so use shape 5 and accept it.\n\n' +
+
+    '4) "rate_request" - a follow-up asking about rates, pricing, or fees: ' +
     (cfg.rateCardText
-      ? 'list her rates inline, reproduced EXACTLY from the rate card below - never invent, ' +
-        'change, reorder, or add prices. Then note that package rates are available on request ' +
-        'and invite them to request other deliverables.\n\n' +
-        '   Rate card (reproduce verbatim):\n' + cfg.rateCardText + '\n\n'
+      ? 'list her rates inline, reproduced EXACTLY from the rate card at the end of this ' +
+        'prompt - never invent, change, reorder, or add prices. Then note that package ' +
+        'rates are available on request and invite them to request other ' +
+        'deliverables.\n\n'
       : 'do NOT make up any prices. Instead, offer to send her rate card.\n\n') +
 
-    '3) "general_interest" - they are interested but have not asked about rates. Say she does ' +
-    'charge for in-feed postings and offer the rate card, then offer the alternative of a ' +
-    'gifted collaboration in exchange for 1-2 Instagram Stories, and ask which they prefer. ' +
-    'Model:\n' +
-    '     "As I do charge for in-feed postings, let me know if this is something you would be ' +
-    'open to exploring and I\'d love to send over my rate card.\n\n' +
-    '     Alternatively, I\'m also open to a gifted collaboration in exchange for 1-2 Instagram ' +
-    'Stories, if you\'d prefer to start that way."\n\n' +
+    '5) "acknowledgement" - any other live message she would simply answer: event ' +
+    'invitations, RSVPs, introductions, general questions, or a brand agreeing to the ' +
+    'gifted-Stories arrangement. Use it on a first contact too when there is no deal on the ' +
+    'table at all, such as a pure invitation. Thank them, accept or answer, and stop - two ' +
+    'or three sentences. Promise nothing the email did not ask for. Never claim she has ' +
+    'already done something; if there is an RSVP or sign-up link, write "I\'ll RSVP through ' +
+    'the link!". Model:\n' +
+    '     "Thank you so much for reaching out and considering me :) I would love to ' +
+    'celebrate this milestone with you all.\n\n     I\'ll RSVP through the link! See you ' +
+    'there ☺️"\n\n' +
 
-    '4) "acknowledgement" - anything else she would simply answer: event invitations, RSVPs, ' +
-    'introductions, general questions. Thank them, accept or answer, and stop - two or three ' +
-    'sentences. Promise nothing the email did not ask for. Never claim she has already done ' +
-    'something; if there is an RSVP or sign-up link, write "I\'ll RSVP through the link!". ' +
-    'Model:\n' +
-    '     "Thank you so much for reaching out and considering me :) I would love to celebrate ' +
-    'this milestone with you all.\n\n     I\'ll RSVP through the link! See you there ☺️"\n\n' +
+    '6) "none" - is_brand_inquiry is false. Leave suggested_reply as an empty string.\n\n' +
 
-    'Use "none" for reply_shape only when is_brand_inquiry is false; suggested_reply can then ' +
-    'be an empty string.';
+    'Set client_closed_door true for shape 2 and false for every other shape.' +
+    (cfg.rateCardText
+      ? '\n\nRATE CARD - reproduce these lines verbatim wherever a shape calls for her ' +
+        'rates. These are the only prices that exist:\n' + cfg.rateCardText
+      : '');
 
   var userContent =
     (history
@@ -183,9 +235,12 @@ function composeDigest_(cfg, inquiries) {
       'Plain text only - no markdown syntax, emojis are fine. For each inquiry give one compact ' +
       'entry: brand, what they want, budget if mentioned, deadline if mentioned. Put anything ' +
       'high-priority or with a stated budget at the top and flag it. Call out any entry whose ' +
-      'reply_shape is "decline_unpaid_infeed" - the draft turns that one down, so she should ' +
-      'read it before sending. End with a one-line "needs your reply" tally. Keep the whole ' +
-      'thing skimmable on a phone.',
+      'reply_shape is "unpaid_stories_only" - that draft turns down the unpaid video work and ' +
+      'offers an Instagram Story instead, so she should read it before sending. Put any entry whose reply_shape is "no_reply" under a separate ' +
+      'short heading "Closed - no draft written": the brand ended the conversation, so nothing ' +
+      'is sitting in her drafts and this briefing is the only place she will see it. End with a ' +
+      'one-line "needs your reply" tally counting only the entries that do have a draft. Keep ' +
+      'the whole thing skimmable on a phone.',
     output_config: { effort: 'low' },
     messages: [{
       role: 'user',

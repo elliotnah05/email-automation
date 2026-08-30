@@ -28,7 +28,8 @@ function plainDigest_(inquiries) {
   inquiries.forEach(function (q, i) {
     lines.push(
       (i + 1) + '. ' + q.brand + (q.priority === 'high' ? ' ⭐' : '') +
-      (q.reply_shape === 'decline_unpaid_infeed' ? ' 🚫 draft declines' : '') +
+      (q.reply_shape === 'unpaid_stories_only' ? ' 📵 draft offers Stories only' : '') +
+      (q.reply_shape === 'no_reply' ? ' 🛑 closed - no draft written' : '') +
       '\n   ' + q.summary +
       '\n   Budget: ' + q.budget + ' | Deadline: ' + q.deadline +
       ' | Reply: ' + q.reply_status

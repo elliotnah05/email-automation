@@ -8,11 +8,16 @@
  *      (always a draft she reviews - see prepareReply_).
  *   4. Everything touched gets AI/Processed so it is never handled twice.
  *
- * Brand threads keep getting watched after that first pass: when a brand writes
- * back on a thread she has already answered, that reply gets its own draft (the
- * "we only do unpaid collabs" follow-up is exactly this case). THREAD_STATE
- * remembers how many messages deep each thread was handled, so a follow-up is
- * drafted once and not re-drafted on every poll.
+ * First contact and follow-up run under different rules. On a brand's opening
+ * email the reply always lays out her rates and the gifted-Stories alternative,
+ * and never turns the work down: whether a collaboration is worth taking is her
+ * decision, made when she reads the draft. Once she has replied, the thread is
+ * read for whether the brand is still engaged - a live reply gets its own draft,
+ * while a brand that passes or withdraws ends the thread with no draft at all
+ * (reply_shape "no_reply"), still labelled, logged, and called out in the digest
+ * so the skip stays visible. THREAD_STATE remembers how many messages deep each
+ * thread was handled, so a follow-up is handled once and not re-handled on every
+ * poll.
  */
 function processInbox() {
   var cfg = getConfig_();
@@ -80,9 +85,25 @@ function handleThread_(cfg, ownerEmail, thread, state, labels) {
   // draft every 10 minutes, including drafts she has edited or deleted.
   if (state[threadId] && state[threadId].n >= messages.length) return;
 
+  // Has she already replied on this thread? First contact and follow-up run
+  // under different rules (see analyzeEmail_), so the caller decides it from the
+  // thread rather than leaving the model to infer it from the quoted history.
+  // Two deliberate choices here:
+  //   - Guard on ownerEmail, as the check above does: indexOf("") matches every
+  //     sender, which would mark every thread a follow-up.
+  //   - Without OWNER_EMAIL we cannot tell her messages from theirs, so fall
+  //     back to "first contact" rather than counting messages. A brand that
+  //     sends two emails before she answers is still a first contact, and
+  //     guessing wrong in that direction would let the model decline or silently
+  //     skip an opening inquiry - the one thing it must never do. The cost of
+  //     the safe guess is only that a real follow-up gets the rates again.
+  var isFollowUp = !!ownerEmail && messages.slice(0, -1).some(function (m) {
+    return m.getFrom().toLowerCase().indexOf(ownerEmail) !== -1;
+  });
+
   var analysis = analyzeEmail_(
     cfg, lastMsg.getFrom(), lastMsg.getSubject(), lastMsg.getPlainBody(),
-    threadHistory_(cfg, messages, ownerEmail)
+    threadHistory_(cfg, messages, ownerEmail), isFollowUp
   );
 
   if (!analysis.is_brand_inquiry) {
@@ -152,12 +173,38 @@ function saveThreadState_(state) {
  * to review and send herself - nothing is ever sent automatically. Auto-send is
  * intentionally disabled here regardless of the AUTO_SEND script property, so
  * flipping that property can never cause mail to go out on its own.
+ *
+ * Returns the reply status recorded in the log sheet. Two values mean no draft
+ * was created: "no reply - brand closed the thread" (deliberate) and
+ * "skipped - model returned no reply text" (a fault worth chasing).
  */
 function prepareReply_(cfg, message, analysis) {
+  // The brand has closed the conversation - it ends here and nothing is
+  // drafted. The thread is still labelled and logged by the caller and the
+  // digest lists it under its own heading, so a skipped thread stays visible
+  // rather than vanishing the way the old owner-email bug made them vanish.
+  if (analysis.reply_shape === 'no_reply') {
+    return 'no reply - brand closed the thread';
+  }
+
+  // A shape that should have produced text but did not. Draft nothing rather
+  // than an empty reply, and say so loudly: this is a model failure, not a
+  // decision, and it should never pass unnoticed.
+  if (!analysis.suggested_reply) {
+    console.warn('Empty suggested_reply on shape "' + analysis.reply_shape +
+                 '" from ' + message.getFrom() + ' - no draft written.');
+    return 'skipped - model returned no reply text';
+  }
+
   var options = {};
 
-  // Never send the rate card along with a decline, whatever wants_rate_card says.
-  if (analysis.wants_rate_card && analysis.reply_shape !== 'decline_unpaid_infeed' && cfg.rateCardFileId) {
+  // The rate card rides along whenever the reply actually quotes rates. On a
+  // first contact that is unconditional and does not wait for wants_rate_card:
+  // every opening reply puts her rates in front of the brand rather than
+  // offering to send them later. The unpaid-Stories and acknowledgement shapes
+  // never carry it - neither of those replies quotes a price.
+  if (cfg.rateCardFileId &&
+      (analysis.reply_shape === 'first_contact' || analysis.reply_shape === 'rate_request')) {
     options.attachments = [DriveApp.getFileById(cfg.rateCardFileId).getBlob()];
   }
 

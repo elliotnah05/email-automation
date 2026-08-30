@@ -5,15 +5,25 @@ Gmail automation for a content creator, built on Google Apps Script + the Claude
 **What it does**
 
 1. **Every 10 minutes** it scans her inbox for new emails, uses Claude to spot genuine
-   brand / PR / marketing inquiries, and drafts a reply in her voice. It picks one of
-   four shapes: a **decline** when the collab is unpaid *and* wants in-feed posts; her
-   **rates** when they ask about pricing (rate card PDF attached); the standard
-   **charge-for-feed / gifted-for-Stories** options when they are just interested; or a
-   short **acknowledgement** for event invites and everything else.
-2. **Draft mode by default** — every reply lands as a ready-to-send draft in the thread;
-   she just opens it and hits send. Rate-card replies are *always* drafts so she keeps
-   control of pricing conversations. Once she trusts it, flip `AUTO_SEND` to `true`
-   and plain acknowledgments go out automatically (rate cards stay drafts).
+   brand / PR / marketing inquiries, and drafts a reply in her voice. First contact and
+   follow-ups run under different rules:
+   - **First contact** always gets the same shape — her **rates** inline (with the rate
+     card PDF attached) *and* the **gifted-for-Stories** alternative, then a line asking
+     which they prefer. It never turns an opening email down, not even one that says up
+     front that the collab is unpaid. Whether the work is worth taking is her call, made
+     when she reads the draft.
+   - **Follow-ups** are read for whether the brand is still in the conversation. A live
+     reply gets its own draft: her **rates** if they asked about pricing; a
+     **Stories-only counter-offer** if they came back wanting unpaid TikToks or reels —
+     it says she cannot do those unpaid and offers an Instagram Story instead, never a
+     decline; or a short **acknowledgement** otherwise. A brand that passes, withdraws,
+     or says the budget does not work **ends the thread with no draft at all** — still
+     labelled, still logged, and called out in the evening Telegram digest so the stopped
+     thread stays visible.
+2. **Drafts only** — every reply lands as a ready-to-send draft in the thread; she opens it
+   and hits send. Nothing is ever sent automatically: auto-send is disabled in code
+   regardless of the `AUTO_SEND` property, so flipping that property cannot put mail on
+   the wire on its own.
 3. **Every day at ~6pm** it sends her a Telegram digest: who reached out, what they
    want, budgets, deadlines, and how many drafts are waiting for her approval.
 4. Every inquiry is also logged to a Google Sheet — a free running CRM of brand
@@ -27,9 +37,10 @@ prevents double replies).
 she sent the last message on a thread, and only looks at mail from the last 2 days.
 
 Brand threads stay watched after the first draft: when a brand writes back on a thread she
-has already answered, that reply gets its own draft, written with the earlier messages as
-context. Exactly one draft per inbound message — if she edits or deletes a draft, the next
-poll leaves it alone.
+has already answered, that reply is read with the earlier messages as context and gets its
+own draft — unless the brand has closed the conversation, in which case the thread simply
+stops there. At most one draft per inbound message — if she edits or deletes a draft, the
+next poll leaves it alone.
 
 ---
 
@@ -54,7 +65,7 @@ poll leaves it alone.
 | `RATE_CARD_FILE_ID` | recommended | Drive file id of her rate card PDF — the long id in the file's share URL |
 | `CREATOR_NAME` | recommended | Name to sign replies with, e.g. `Aisha` |
 | `AUTO_SEND` | optional | Leave unset (draft mode). Set `true` later to auto-send acknowledgments |
-| `CLAUDE_MODEL` | optional | Defaults to `claude-opus-4-8`. Set `claude-haiku-4-5` for the cheapest option |
+| `CLAUDE_MODEL` | optional | Defaults to `claude-sonnet-5`. Set `claude-haiku-4-5` for the cheapest option |
 
 ### 3. Telegram bot (5 minutes)
 
@@ -79,9 +90,9 @@ That's it. It runs by itself from here.
 
 ## Day-2 operations
 
-- **Going from drafts to auto-send:** after a week or two of correct classifications,
-  set Script Property `AUTO_SEND` = `true`. Acknowledgments send automatically;
-  anything involving the rate card still waits as a draft.
+- **Auto-send is off, and the property does not turn it on:** `prepareReply_` in `Main.gs`
+  creates drafts and nothing else, deliberately ignoring `AUTO_SEND`. Setting that property
+  has no effect today — making it live means editing that function.
 - **Costs:** Claude API usage is a few cents per day at typical inquiry volume on the
   default model; near-zero on Haiku. Apps Script, Gmail, Sheets, Telegram are free.
 - **If something misfires:** threads that error get `AI/Needs-Attention` and are retried

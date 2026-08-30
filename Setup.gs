@@ -72,7 +72,11 @@ function reprocessRecent() {
   console.log('Done. Check Drafts, the AI/* labels, and the log sheet.');
 }
 
-/** Quick connectivity check for the Claude API key and model. */
+/**
+ * Quick connectivity check for the Claude API key and model, on a first contact.
+ * Expect reply_shape "first_contact": her rates AND the gifted-Stories option,
+ * never a decline.
+ */
 function testClaude() {
   var cfg = getConfig_();
   var result = analyzeEmail_(
@@ -81,7 +85,46 @@ function testClaude() {
     'Collaboration opportunity with GlowSkin',
     'Hi! I\'m Sarah from Brand Agency representing GlowSkin skincare. We love your content ' +
     'and would like to discuss a paid partnership - 1 reel and 2 stories in August. ' +
-    'Could you share your rate card? Budget is around $1,500. Best, Sarah'
+    'Could you share your rate card? Budget is around $1,500. Best, Sarah',
+    '',      // no thread history
+    false    // first contact
   );
   console.log(JSON.stringify(result, null, 2));
+}
+
+/**
+ * The two follow-up outcomes, without waiting for a real brand to write back.
+ * Expect, in order: "no_reply" with client_closed_door true and an empty
+ * suggested_reply (nothing would be drafted); a normal "rate_request" draft; and
+ * "unpaid_stories_only", which must offer an Instagram Story rather than decline.
+ */
+function testFollowUps() {
+  var cfg = getConfig_();
+  var history =
+    'From: sarah@brandagency.com\nHi! We would love to work with you on GlowSkin.\n\n--\n\n' +
+    'From: ' + cfg.creatorName + ' (her own earlier reply)\nAs I do charge for in-feed ' +
+    'postings, here are my rates... Alternatively, I am open to a gifted collaboration in ' +
+    'exchange for 1-2 Instagram Stories.';
+
+  var cases = [
+    ['walks away', 'Thanks for sending those over! Unfortunately our budget for this ' +
+                   'campaign is fully allocated, so we will not be moving forward. We will ' +
+                   'keep you in mind for future campaigns. Best, Sarah'],
+    ['still live', 'Thanks for the rates! Could you tell me what a bundle of 1 reel plus 3 ' +
+                   'stories would come to? Best, Sarah'],
+    ['wants unpaid video', 'Thanks for the rates! We do not have paid budget for this one - ' +
+                   'we work on a gifted basis. We would send the full product set in exchange ' +
+                   'for 1 TikTok video and 1 Instagram reel. Best, Sarah']
+  ];
+
+  cases.forEach(function (row) {
+    var result = analyzeEmail_(
+      cfg, 'sarah@brandagency.com', 'Re: Collaboration opportunity with GlowSkin',
+      row[1], history, true    // follow-up
+    );
+    console.log('--- brand ' + row[0] + ' -> reply_shape "' + result.reply_shape +
+                '", client_closed_door ' + result.client_closed_door + ', draft ' +
+                (result.suggested_reply ? 'written' : 'NOT written'));
+    console.log(JSON.stringify(result, null, 2));
+  });
 }
